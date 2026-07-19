@@ -185,13 +185,32 @@ export class ModelSelectorComponent extends Container implements Focusable {
 		const seenProviders = new Set<string>();
 		for (const model of this.allModels) seenProviders.add(model.provider);
 		for (const provider of seenProviders) {
-			this.authByProvider.set(provider, getProviderAuthStatus(provider));
+			this.authByProvider.set(provider, this.resolveAuthStatus(provider));
 		}
 
 		this.favoriteRefs = this.settingsManager.getFavoriteModels();
 		this.recentRefs = this.settingsManager.getRecentModels();
 
 		this.rebuildGroups();
+	}
+
+	/**
+	 * Provider auth status for badges. `getProviderAuthStatus` only knows about
+	 * env vars; stored credentials (e.g. OAuth tokens from `/login` persisted in
+	 * auth.json) live in AuthStorage, so consult it before reporting "missing".
+	 */
+	private resolveAuthStatus(provider: string): ProviderAuthStatus {
+		const status = getProviderAuthStatus(provider);
+		if (status.configured) return status;
+		const credential = this.modelRegistry.authStorage.get(provider);
+		if (credential) {
+			return {
+				kind: credential.type === "oauth" ? "oauth" : "env",
+				configured: true,
+				envVar: status.envVar,
+			};
+		}
+		return status;
 	}
 
 	private isAvailable(model: Model<any>): boolean {
